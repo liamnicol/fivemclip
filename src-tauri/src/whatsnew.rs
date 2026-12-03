@@ -20,6 +20,14 @@ pub struct Release {
 /// gets all three.
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "0.3.2",
+        lines: &[
+            "Fixes the region screenshot on more than one monitor, which 0.3.1 made worse: the overlay could open on one screen showing a frozen picture of another, so you were dragging over the wrong monitor's contents.",
+            "The region picker now covers every screen at once. Drag across the gap between two monitors or stay on one - the choice is yours at the moment you take it, instead of a setting deciding beforehand.",
+            "Underneath, the monitor layout is read the same way everywhere. Two different ways of numbering screens were in use, and where they disagreed one monitor's picture was placed at another's position.",
+        ],
+    },
+    Release {
         version: "0.3.1",
         lines: &[
             "Screenshots can take every monitor at once, laid out as they sit on your desktop - Settings > Sharing. Recording is still one monitor; this changes screenshots and the region picker.",

@@ -271,7 +271,7 @@ pub async fn take_screenshot(app: AppHandle, state: State<'_, AppState>) -> Resu
             .and_then(fivemclip_capture::ffmpeg::pipeline_by_id);
         (ffmpeg, settings, pipeline)
     };
-    let monitors = monitor_rects(&app);
+    let monitors = fivemclip_capture::sysprobe::monitor_rects();
 
     // Timed because this is the one operation whose cost the user feels in the
     // game rather than in the app: it opens a second Desktop Duplication while
@@ -327,32 +327,6 @@ pub fn start_region_capture(app: AppHandle) {
 ///
 /// All of it runs off the UI thread. Grabbing a frame means waiting on ffmpeg,
 /// and doing that on the thread that draws the window froze the whole app.
-/// Where every monitor sits, as Tauri reports it.
-///
-/// The index is enumeration order, which is what ddagrab's `output_idx` takes -
-/// and, as `sysprobe::MonitorInfo` already says, a strong hint rather than a
-/// guarantee: Desktop Duplication numbers its outputs separately. The preview
-/// button in Settings is how a user checks, and it is why getting this wrong
-/// shows up as the wrong screen rather than as an error.
-pub fn monitor_rects(app: &AppHandle) -> Vec<fivemclip_capture::sysprobe::MonitorRect> {
-    app.available_monitors()
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-        .map(|(i, m)| {
-            let p = m.position();
-            let s = m.size();
-            fivemclip_capture::sysprobe::MonitorRect {
-                index: i as u32,
-                x: p.x,
-                y: p.y,
-                width: s.width,
-                height: s.height,
-            }
-        })
-        .collect()
-}
-
 /// Put the overlay over everything it is being asked to select from.
 ///
 /// `fullscreen(true)` puts it on the primary monitor, which is right only when
@@ -399,15 +373,23 @@ pub fn begin_region_capture(app: AppHandle) {
             // it off a picture of three and the blackout lands in the wrong
             // third of the clip.
             let picking_chat = state.picking_chat_region.load(Ordering::SeqCst);
-            let span_all = settings.screenshot_all_monitors && !picking_chat;
-            let all = monitor_rects(&app);
+            let all = fivemclip_capture::sysprobe::monitor_rects();
+
+            // A region capture freezes every monitor and puts the overlay over
+            // all of them, so a drag can cross the gap between two screens or
+            // stay on one. No setting chooses between those: pinning the
+            // overlay to a single monitor is what took the choice away, and it
+            // also made the capture depend on an index agreeing with ddagrab's.
+            //
+            // Picking the chat region is the exception. It is stored as
+            // fractions of the frame and applied to clips, which come from one
+            // monitor, so taking it off a picture of three puts the blackout in
+            // the wrong third.
+            let span_all = !picking_chat && all.len() > 1;
             let monitors = if span_all { all.clone() } else { Vec::new() };
 
-            // Where the overlay itself has to sit: over everything when the
-            // frame is everything, otherwise over the one monitor the frame
-            // came from. Worked out here, before the reuse branch, because a
-            // reused window keeps the geometry it was last given and the
-            // captured monitor can change between captures.
+            // Worked out here, before the reuse branch, because a reused window
+            // keeps the geometry it was last given.
             let overlay_on: Vec<_> = if span_all {
                 all.clone()
             } else {
